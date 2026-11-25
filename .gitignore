@@ -1,0 +1,10 @@
+# never commit / zip these (project rules: no models, weights or datasets)
+outputs/
+wandb/
+hf_cache/
+*.pt
+*.bin
+*.safetensors
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
