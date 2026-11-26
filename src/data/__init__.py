@@ -7,7 +7,7 @@ import random
 from typing import Callable, Dict, List
 
 from .base import PreferencePair, clean_pairs
-from . import hh_rlhf, shp, ultrafeedback, helpsteer2, pku_saferlhf, dataset6
+from . import hh_rlhf, shp, ultrafeedback, helpsteer2, pku_saferlhf, orca_dpo_pairs
 
 DATASETS: Dict[str, Callable] = {
     # Furkan
@@ -18,7 +18,7 @@ DATASETS: Dict[str, Callable] = {
     "helpsteer2": helpsteer2.load,
     # Emre
     "pku_saferlhf": pku_saferlhf.load,
-    "dataset6": dataset6.load,
+    "orca_dpo_pairs": orca_dpo_pairs.load,
 }
 
 
