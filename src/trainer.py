@@ -16,12 +16,13 @@ def bradley_terry_loss(r_chosen, r_rejected):
 
 class RewardTrainer:
     def __init__(self, model, device, lr=2e-5, weight_decay=0.01, epochs=2, warmup=0.1,
-                 grad_accum=1, grad_clip=1.0, log_fn=None):
+                 grad_accum=1, grad_clip=1.0, log_fn=None, log_every=10):
         self.model = model.to(device)
         self.device = device
         self.epochs, self.grad_accum, self.grad_clip = epochs, grad_accum, grad_clip
         self.lr, self.weight_decay, self.warmup = lr, weight_decay, warmup
         self.log_fn = log_fn or (lambda d: None)
+        self.log_every = log_every
         # bf16 on Ampere+ GPUs (L4, A100); fp16 + GradScaler on older GPUs (T4); fp32 on CPU
         cuda = device.startswith("cuda")
         self.amp_dtype = (torch.bfloat16 if cuda and torch.cuda.is_bf16_supported()
@@ -65,12 +66,16 @@ class RewardTrainer:
         for epoch in range(1, self.epochs + 1):
             self.model.train()
             t0, running, n = time.time(), 0.0, 0
+            t_fwd = t_opt = 0.0
             for step, batch in enumerate(train_loader, 1):
+                ts = time.time()
                 rc, rr = self._scores(batch)
                 loss = bradley_terry_loss(rc, rr) / self.grad_accum
                 self.scaler.scale(loss).backward()
                 running += loss.item() * self.grad_accum
                 n += 1
+                t_fwd += time.time() - ts
+                ts = time.time()
                 if step % self.grad_accum == 0 or step == len(train_loader):
                     self.scaler.unscale_(optimizer)
                     torch.nn.utils.clip_grad_norm_(params, self.grad_clip)
@@ -78,7 +83,16 @@ class RewardTrainer:
                     self.scaler.update()
                     optimizer.zero_grad(set_to_none=True)
                     scheduler.step()
+                t_opt += time.time() - ts
+                if step % self.log_every == 0 or step == len(train_loader):
+                    per_step = (time.time() - t0) / step
+                    eta = per_step * (len(train_loader) - step) / 60
+                    print(f"  step {step}/{len(train_loader)} | {per_step:.2f} s/step "
+                          f"(fwd+bwd {t_fwd / step:.2f}, optimizer {t_opt / step:.2f}) | "
+                          f"loss {running / n:.4f} | ETA {eta:.1f} min", flush=True)
+            tv = time.time()
             val = self.evaluate(val_loader)
+            print(f"  validation: {time.time() - tv:.1f} s", flush=True)
             row = {"epoch": epoch, "train_loss": running / max(1, n), "minutes": (time.time() - t0) / 60,
                    **{f"val_{k}": v for k, v in val.items()}}
             history.append(row)
