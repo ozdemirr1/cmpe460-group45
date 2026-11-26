@@ -5,18 +5,20 @@
 Emirhan İnan (122202085) · Emre Turgay (122200104) · Furkan Özdemir (123200171)
 
 ## Task
-A reward model receives a prompt and a response and returns a single score. It is trained on human
-preference pairs (prompt, chosen response, rejected response) with the Bradley–Terry loss
-`-log σ(r_chosen − r_rejected)`, as in the RLHF stage of instruction-tuned language models.
+A reward model receives a prompt and a response and returns a single score. As in the RLHF stage of
+instruction-tuned language models, it is built on a **decoder-only LLM**: the language-modeling head is
+replaced by a linear score head on the last token, and the model is fine-tuned with **LoRA** on human
+preference pairs (prompt, chosen response, rejected response) using the Bradley–Terry loss
+`-log σ(r_chosen − r_rejected)`.
 Evaluation: each test pair is shown in a random order (A, B); the model predicts the preferred response
 (`r_A > r_B`). We report **Accuracy** and **macro-F1** on the test split of every dataset.
 
 ## Who does what
 | Member | Datasets | Models |
 |---|---|---|
-| Emirhan | `ultrafeedback`, `helpsteer2` | `roberta-base`, `electra-base` |
-| Emre | `pku_saferlhf`, `dataset6` | `distilroberta`, `qwen2.5-0.5b` |
-| Furkan | `hh_rlhf`, `shp` | `deberta-v3-base`, `modernbert-base` |
+| Emirhan | `ultrafeedback`, `helpsteer2` | `tinyllama-1.1b` (TinyLlama-1.1B-Chat), `pythia-410m` (Pythia-410M) |
+| Emre | `pku_saferlhf`, `dataset6` | `qwen2.5-0.5b` (Qwen2.5-0.5B-Instruct), `gpt2-medium` (GPT-2 Medium) |
+| Furkan | `hh_rlhf`, `shp` | `qwen2.5-1.5b` (Qwen2.5-1.5B-Instruct), `smollm2-1.7b` (SmolLM2-1.7B-Instruct) |
 
 Every member trains his 2 models on his 2 datasets (4 runs) and writes his own chapter of the report.
 
@@ -26,8 +28,8 @@ run_experiment.py      train + evaluate one (dataset, model) pair -> results/<me
 collect_results.py     group table (models x datasets) -> results/group_table.tex
 src/data/base.py       PreferencePair, tokenization of (prompt, response), padding
 src/data/<dataset>.py  one loader per dataset (registered in src/data/__init__.py)
-src/models.py          model registry + RewardModel (pretrained encoder + 1 output score)
-src/trainer.py         Bradley–Terry training loop, best-epoch selection, evaluation
+src/models.py          model registry + RewardModel (decoder-only LLM + LoRA + score head)
+src/trainer.py         Bradley–Terry training loop (LoRA), best-epoch selection, evaluation
 src/metrics.py         Accuracy / macro-F1 for pairwise preferences
 ```
 
@@ -36,17 +38,19 @@ src/metrics.py         Accuracy / macro-F1 for pairwise preferences
 !git clone <repo-url> && cd <repo-folder>
 !pip -q install -r requirements.txt
 # 1) quick check (a few minutes)
-!python run_experiment.py --member furkan --dataset hh_rlhf --model deberta-v3-base --smoke
+!python run_experiment.py --member furkan --dataset hh_rlhf --model qwen2.5-1.5b --smoke
 # 2) real runs (one per dataset x model)
-!python run_experiment.py --member furkan --dataset hh_rlhf --model deberta-v3-base
-!python run_experiment.py --member furkan --dataset hh_rlhf --model modernbert-base
-!python run_experiment.py --member furkan --dataset shp --model deberta-v3-base
-!python run_experiment.py --member furkan --dataset shp --model modernbert-base
+!python run_experiment.py --member furkan --dataset hh_rlhf --model qwen2.5-1.5b
+!python run_experiment.py --member furkan --dataset hh_rlhf --model smollm2-1.7b
+!python run_experiment.py --member furkan --dataset shp --model qwen2.5-1.5b
+!python run_experiment.py --member furkan --dataset shp --model smollm2-1.7b
 # 3) group table
 !python collect_results.py
 ```
-Defaults: 20k training pairs, 2k test pairs, 2 epochs, lr 2e-5, batch 8 x 2 accumulation, max length 512.
-On a T4 (16 GB) use `--batch_size 4 --grad_accum 4` if memory is not enough. Add `--wandb` to log to W&B.
+Defaults: 10k training pairs, 2k test pairs, 1 epoch, LoRA r=16 / alpha=32 on all linear layers, lr 1e-4,
+batch 4 x 4 accumulation, max length 512, gradient checkpointing on. Weights are loaded in bfloat16 on
+L4/A100 and in float32 (with fp16 autocast) on T4. If a T4 runs out of memory use `--batch_size 2 --grad_accum 8`
+or `--max_length 384`. Add `--wandb` to log to W&B.
 Commit the JSON files in `results/` after each run.
 
 ## Adding your dataset (Emirhan, Emre)

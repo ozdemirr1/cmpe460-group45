@@ -7,3 +7,5 @@ wandb
 sentencepiece
 protobuf
 tabulate
+peft
+accelerate

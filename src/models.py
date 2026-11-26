@@ -1,45 +1,74 @@
 """Model registry and the reward model wrapper.
 
-A reward model maps (prompt, response) -> one scalar score r. It is trained with the
-Bradley-Terry loss  -log sigmoid(r_chosen - r_rejected)  (Ouyang et al., 2022).
+All models are decoder-only (causal) language models. A reward model is the pretrained LLM with its
+language-modeling head replaced by a linear "score" head that maps the hidden state of the LAST token
+of (prompt, response) to one scalar r. It is trained with the Bradley-Terry loss
+-log sigmoid(r_chosen - r_rejected) (Ouyang et al., 2022).
+
+Only LoRA adapters (Hu et al., 2021) and the score head are trained; the LLM weights stay frozen.
 """
 import torch
 import torch.nn as nn
+from peft import LoraConfig, TaskType, get_peft_model
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 MODELS = {
-    # Furkan
-    "deberta-v3-base": "microsoft/deberta-v3-base",
-    "modernbert-base": "answerdotai/ModernBERT-base",
-    # Emirhan
-    "roberta-base": "FacebookAI/roberta-base",
-    "electra-base": "google/electra-base-discriminator",
-    # Emre
-    "distilroberta": "distilbert/distilroberta-base",
-    "qwen2.5-0.5b": "Qwen/Qwen2.5-0.5B",
+    # Furkan  (Colab Pro, L4 / A100)
+    "qwen2.5-1.5b": "Qwen/Qwen2.5-1.5B-Instruct",
+    "smollm2-1.7b": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+    # Emirhan (free Colab, T4)
+    "tinyllama-1.1b": "TinyLlama/TinyLlama-1.1B-Chat-v1.0",
+    "pythia-410m": "EleutherAI/pythia-410m",
+    # Emre    (free Colab, T4)
+    "qwen2.5-0.5b": "Qwen/Qwen2.5-0.5B-Instruct",
+    "gpt2-medium": "openai-community/gpt2-medium",
 }
 
 
 def load_tokenizer(name: str):
     tok = AutoTokenizer.from_pretrained(MODELS[name])
-    if tok.pad_token is None:          # decoder-only models (e.g. Qwen) have no pad token
+    if tok.pad_token is None:          # GPT-2, Pythia, TinyLlama have no pad token
         tok.pad_token = tok.eos_token
+    tok.padding_side = "right"         # the score is taken from the last non-pad token
     return tok
 
 
+def _weight_dtype(device: str):
+    """bfloat16 weights on Ampere+ GPUs (L4, A100); float32 otherwise (T4 trains with fp16 autocast)."""
+    if device.startswith("cuda") and torch.cuda.is_bf16_supported():
+        return torch.bfloat16
+    return torch.float32
+
+
 class RewardModel(nn.Module):
-    def __init__(self, name: str, pad_token_id: int):
+    def __init__(self, name: str, pad_token_id: int, device: str, lora_r: int = 16,
+                 lora_alpha: int = 32, lora_dropout: float = 0.05, gradient_checkpointing: bool = True):
         super().__init__()
         self.name = name
-        self.backbone = AutoModelForSequenceClassification.from_pretrained(MODELS[name], num_labels=1)
-        self.backbone.config.pad_token_id = pad_token_id
+        backbone = AutoModelForSequenceClassification.from_pretrained(
+            MODELS[name], num_labels=1, torch_dtype=_weight_dtype(device))
+        backbone.config.pad_token_id = pad_token_id
+        if gradient_checkpointing:     # recompute activations in backward: much less GPU memory
+            backbone.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+            backbone.config.use_cache = False
+        config = LoraConfig(task_type=TaskType.SEQ_CLS, r=lora_r, lora_alpha=lora_alpha,
+                            lora_dropout=lora_dropout, target_modules="all-linear")
+        self.backbone = get_peft_model(backbone, config)   # SEQ_CLS also trains the "score" head
 
     def forward(self, input_ids, attention_mask):
         return self.backbone(input_ids=input_ids, attention_mask=attention_mask).logits.squeeze(-1)
 
+    def trainable_parameters(self):
+        trainable = sum(p.numel() for p in self.parameters() if p.requires_grad)
+        total = sum(p.numel() for p in self.parameters())
+        return trainable, total
 
-def build(name: str):
+
+def build(name: str, device: str, **lora_kwargs):
     if name not in MODELS:
         raise KeyError(f"unknown model '{name}'. Available: {sorted(MODELS)}")
     tok = load_tokenizer(name)
-    return tok, RewardModel(name, tok.pad_token_id)
+    model = RewardModel(name, tok.pad_token_id, device, **lora_kwargs)
+    trainable, total = model.trainable_parameters()
+    print(f"{name}: {total / 1e6:.0f}M parameters, {trainable / 1e6:.2f}M trainable (LoRA + score head)")
+    return tok, model

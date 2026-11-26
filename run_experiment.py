@@ -1,10 +1,10 @@
 """Train and evaluate one reward model on one preference dataset.
 
 Example (Colab GPU):
-    python run_experiment.py --member furkan --dataset hh_rlhf --model deberta-v3-base
-    python run_experiment.py --member furkan --dataset shp --model modernbert-base --epochs 2
+    python run_experiment.py --member furkan --dataset hh_rlhf --model qwen2.5-1.5b
+    python run_experiment.py --member furkan --dataset shp --model smollm2-1.7b
 Quick check (a few hundred pairs, 1 epoch):
-    python run_experiment.py --member furkan --dataset hh_rlhf --model deberta-v3-base --smoke
+    python run_experiment.py --member furkan --dataset hh_rlhf --model qwen2.5-1.5b --smoke
 
 The result (Accuracy, macro-F1 on the test split + config + training history) is written to
 results/<member>/<dataset>__<model>.json. Model weights are NOT saved (project rule).
@@ -36,15 +36,18 @@ def main():
     p.add_argument("--member", required=True, choices=["emirhan", "emre", "furkan"])
     p.add_argument("--dataset", required=True)
     p.add_argument("--model", required=True)
-    p.add_argument("--train_samples", type=int, default=20000)
+    p.add_argument("--train_samples", type=int, default=10000)
     p.add_argument("--test_samples", type=int, default=2000)
     p.add_argument("--val_fraction", type=float, default=0.05)
     p.add_argument("--max_length", type=int, default=512)
     p.add_argument("--max_prompt_tokens", type=int, default=192)
-    p.add_argument("--epochs", type=int, default=2)
-    p.add_argument("--batch_size", type=int, default=8)
-    p.add_argument("--grad_accum", type=int, default=2)
-    p.add_argument("--lr", type=float, default=2e-5)
+    p.add_argument("--epochs", type=int, default=1)
+    p.add_argument("--batch_size", type=int, default=4)
+    p.add_argument("--grad_accum", type=int, default=4)
+    p.add_argument("--lr", type=float, default=1e-4, help="LoRA learning rate")
+    p.add_argument("--lora_r", type=int, default=16)
+    p.add_argument("--lora_alpha", type=int, default=32)
+    p.add_argument("--no_grad_ckpt", action="store_true", help="disable gradient checkpointing (faster, more memory)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--wandb", action="store_true", help="log to Weights & Biases")
     p.add_argument("--smoke", action="store_true", help="tiny run to check that everything works")
@@ -61,7 +64,8 @@ def main():
     train_pairs, val_pairs = splits["train"][n_val:], splits["train"][:n_val]
     print(f"pairs: train {len(train_pairs)}, val {len(val_pairs)}, test {len(splits['test'])}", flush=True)
 
-    tokenizer, model = build(args.model)
+    tokenizer, model = build(args.model, device, lora_r=args.lora_r, lora_alpha=args.lora_alpha,
+                             gradient_checkpointing=not args.no_grad_ckpt)
     pt = PairTokenizer(tokenizer, args.max_length, args.max_prompt_tokens)
     collate = PreferenceCollator(tokenizer.pad_token_id)
     loaders = {

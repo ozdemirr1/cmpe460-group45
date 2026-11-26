@@ -28,27 +28,32 @@ def clean_pairs(pairs: List[PreferencePair]) -> List[PreferencePair]:
 
 
 class PairTokenizer:
-    """Encodes (prompt, response) pairs for a reward model.
+    """Encodes a (prompt, response) pair as ONE sequence for a decoder-only reward model:
 
-    The prompt keeps its LAST `max_prompt_tokens` tokens (the end of a conversation is the most
-    relevant part); the response is truncated from the right so that the total length <= max_length.
+        [BOS] "### Prompt:\n" <prompt> "\n\n### Response:\n" <response>
+
+    The reward is read from the last token of this sequence. The prompt keeps its LAST
+    `max_prompt_tokens` tokens (the end of a conversation is the most relevant part); the response
+    is truncated from the right so that the total length is at most `max_length` tokens.
     """
+
+    PROMPT_PREFIX = "### Prompt:\n"
+    RESPONSE_PREFIX = "\n\n### Response:\n"
 
     def __init__(self, tokenizer, max_length: int = 512, max_prompt_tokens: int = 192):
         self.tok = tokenizer
         self.max_length = max_length
         self.max_prompt_tokens = max_prompt_tokens
-
-    def _shorten_prompt(self, prompt: str) -> str:
-        ids = self.tok(prompt, add_special_tokens=False)["input_ids"]
-        if len(ids) <= self.max_prompt_tokens:
-            return prompt
-        return self.tok.decode(ids[-self.max_prompt_tokens:])
+        # add_special_tokens=True only for the first piece: adds BOS for models that use one (e.g. Llama)
+        self.prefix_ids = tokenizer(self.PROMPT_PREFIX, add_special_tokens=True)["input_ids"]
+        self.middle_ids = tokenizer(self.RESPONSE_PREFIX, add_special_tokens=False)["input_ids"]
 
     def __call__(self, prompt: str, response: str) -> Dict[str, List[int]]:
-        enc = self.tok(self._shorten_prompt(prompt), response, truncation="only_second",
-                       max_length=self.max_length)
-        return {"input_ids": enc["input_ids"], "attention_mask": enc["attention_mask"]}
+        prompt_ids = self.tok(prompt, add_special_tokens=False)["input_ids"][-self.max_prompt_tokens:]
+        response_ids = self.tok(response, add_special_tokens=False)["input_ids"]
+        budget = self.max_length - len(self.prefix_ids) - len(prompt_ids) - len(self.middle_ids)
+        ids = self.prefix_ids + prompt_ids + self.middle_ids + response_ids[:max(1, budget)]
+        return {"input_ids": ids, "attention_mask": [1] * len(ids)}
 
 
 class PreferenceDataset(Dataset):

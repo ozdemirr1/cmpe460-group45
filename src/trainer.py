@@ -1,4 +1,4 @@
-"""Training / evaluation loops for the reward model (Bradley-Terry loss)."""
+"""Training / evaluation loops for the reward model (Bradley-Terry loss, LoRA fine-tuning)."""
 import copy
 import math
 import time
@@ -57,7 +57,8 @@ class RewardTrainer:
         return res
 
     def fit(self, train_loader: DataLoader, val_loader: DataLoader):
-        optimizer = torch.optim.AdamW(self.model.parameters(), lr=self.lr, weight_decay=self.weight_decay)
+        params = [p for p in self.model.parameters() if p.requires_grad]   # LoRA adapters + score head
+        optimizer = torch.optim.AdamW(params, lr=self.lr, weight_decay=self.weight_decay)
         total = self.epochs * math.ceil(len(train_loader) / self.grad_accum)
         scheduler = self._schedule(optimizer, total)
         best, best_state, history = -1.0, None, []
@@ -72,7 +73,7 @@ class RewardTrainer:
                 n += 1
                 if step % self.grad_accum == 0 or step == len(train_loader):
                     self.scaler.unscale_(optimizer)
-                    torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.grad_clip)
+                    torch.nn.utils.clip_grad_norm_(params, self.grad_clip)
                     self.scaler.step(optimizer)
                     self.scaler.update()
                     optimizer.zero_grad(set_to_none=True)
@@ -84,8 +85,10 @@ class RewardTrainer:
             self.log_fn(row)
             print(f"epoch {epoch} | train loss {row['train_loss']:.4f} | val acc {val['accuracy']:.4f} "
                   f"f1 {val['macro_f1']:.4f} | {row['minutes']:.1f} min", flush=True)
-            if val["accuracy"] > best:      # keep the best validation epoch (early-stopping style)
-                best, best_state = val["accuracy"], copy.deepcopy(self.model.state_dict())
+            if val["accuracy"] > best:      # keep the best validation epoch (only trainable weights)
+                best = val["accuracy"]
+                best_state = {k: v.detach().cpu().clone() for k, v in self.model.state_dict().items()
+                              if "lora_" in k or "score" in k}
         if best_state is not None:
-            self.model.load_state_dict(best_state)
+            self.model.load_state_dict(best_state, strict=False)
         return history
