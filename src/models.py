@@ -5,7 +5,8 @@ language-modeling head replaced by a linear "score" head that maps the hidden st
 of (prompt, response) to one scalar r. It is trained with the Bradley-Terry loss
 -log sigmoid(r_chosen - r_rejected) (Ouyang et al., 2022).
 
-Only LoRA adapters (Hu et al., 2021) and the score head are trained; the LLM weights stay frozen.
+Only LoRA adapters (Hu et al., 2021) on the attention / feed-forward projections and the score head
+are trained; the LLM weights stay frozen.
 """
 import torch
 import torch.nn as nn
@@ -22,6 +23,16 @@ MODELS = {
     # Emre    (free Colab, T4)
     "qwen2.5-0.5b": "Qwen/Qwen2.5-0.5B-Instruct",
     "gpt2-medium": "openai-community/gpt2-medium",
+}
+
+
+# LoRA target layers per architecture (attention + feed-forward projections of every decoder block).
+# Listing them explicitly keeps the new "score" head out of LoRA: it is trained fully (modules_to_save).
+LORA_TARGETS = {
+    "qwen2": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+    "llama": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],  # TinyLlama, SmolLM2
+    "gpt_neox": ["query_key_value", "dense", "dense_h_to_4h", "dense_4h_to_h"],                # Pythia
+    "gpt2": ["c_attn", "c_proj", "c_fc"],                                                       # GPT-2 (Conv1D)
 }
 
 
@@ -51,9 +62,14 @@ class RewardModel(nn.Module):
         if gradient_checkpointing:     # recompute activations in backward: much less GPU memory
             backbone.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
             backbone.config.use_cache = False
+        model_type = backbone.config.model_type
+        if model_type not in LORA_TARGETS:
+            raise KeyError(f"no LoRA target list for model type '{model_type}' (add it to LORA_TARGETS)")
         config = LoraConfig(task_type=TaskType.SEQ_CLS, r=lora_r, lora_alpha=lora_alpha,
-                            lora_dropout=lora_dropout, target_modules="all-linear")
-        self.backbone = get_peft_model(backbone, config)   # SEQ_CLS also trains the "score" head
+                            lora_dropout=lora_dropout, target_modules=LORA_TARGETS[model_type],
+                            modules_to_save=["score"],              # the new reward head is trained fully
+                            fan_in_fan_out=(model_type == "gpt2"))  # GPT-2 stores weights transposed (Conv1D)
+        self.backbone = get_peft_model(backbone, config)
 
     def forward(self, input_ids, attention_mask):
         return self.backbone(input_ids=input_ids, attention_mask=attention_mask).logits.squeeze(-1)
