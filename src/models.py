@@ -45,9 +45,10 @@ def load_tokenizer(name: str):
 
 
 def _weight_dtype(device: str):
-    """bfloat16 weights on Ampere+ GPUs (L4, A100); float32 otherwise (T4 trains with fp16 autocast)."""
-    if device.startswith("cuda") and torch.cuda.is_bf16_supported():
-        return torch.bfloat16
+    """Dtype of the FROZEN LLM weights: bfloat16 on Ampere+ GPUs (L4, A100), float16 on older GPUs (T4),
+    float32 on CPU. Trainable weights (LoRA, score head) are always kept in float32 (see RewardModel)."""
+    if device.startswith("cuda"):
+        return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     return torch.float32
 
 
@@ -57,7 +58,7 @@ class RewardModel(nn.Module):
         super().__init__()
         self.name = name
         backbone = AutoModelForSequenceClassification.from_pretrained(
-            MODELS[name], num_labels=1, torch_dtype=_weight_dtype(device))
+            MODELS[name], num_labels=1, dtype=_weight_dtype(device))
         backbone.config.pad_token_id = pad_token_id
         if gradient_checkpointing:     # recompute activations in backward: much less GPU memory
             backbone.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
@@ -70,6 +71,10 @@ class RewardModel(nn.Module):
                             modules_to_save=["score"],              # the new reward head is trained fully
                             fan_in_fan_out=(model_type == "gpt2"))  # GPT-2 stores weights transposed (Conv1D)
         self.backbone = get_peft_model(backbone, config)
+        # trainable parameters in float32: stable updates and compatible with the fp16 GradScaler
+        for p in self.backbone.parameters():
+            if p.requires_grad:
+                p.data = p.data.float()
 
     def forward(self, input_ids, attention_mask):
         return self.backbone(input_ids=input_ids, attention_mask=attention_mask).logits.squeeze(-1)

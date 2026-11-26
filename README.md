@@ -37,6 +37,7 @@ src/metrics.py         Accuracy / macro-F1 for pairwise preferences
 ```bash
 !git clone <repo-url> && cd <repo-folder>
 !pip -q install -r requirements.txt
+!pip -q uninstall -y torchao        # incompatible with peft on Colab
 # 1) quick check (a few minutes)
 !python run_experiment.py --member furkan --dataset hh_rlhf --model qwen2.5-1.5b --smoke
 # 2) real runs (one per dataset x model)
@@ -47,10 +48,13 @@ src/metrics.py         Accuracy / macro-F1 for pairwise preferences
 # 3) group table
 !python collect_results.py
 ```
-Defaults: 10k training pairs, 2k test pairs, 1 epoch, LoRA r=16 / alpha=32 on all linear layers, lr 1e-4,
-batch 4 x 4 accumulation, max length 512, gradient checkpointing on. Weights are loaded in bfloat16 on
-L4/A100 and in float32 (with fp16 autocast) on T4. If a T4 runs out of memory use `--batch_size 2 --grad_accum 8`
-or `--max_length 384`. Add `--wandb` to log to W&B.
+Defaults: 5k training pairs, 2k test pairs, 1 epoch, LoRA r=16 / alpha=32 on the attention and feed-forward
+projections, lr 1e-4, batch 4 x 4 accumulation, max length 384 (prompt: last 160 tokens), gradient checkpointing on.
+The frozen LLM weights are loaded in bfloat16 on L4/A100 and in float16 on T4; trainable weights stay in float32.
+If a T4 runs out of memory use `--batch_size 2 --grad_accum 8`. Add `--wandb` to log to W&B.
+
+**Colab note:** the preinstalled `torchao` package is incompatible with `peft`; run `!pip -q uninstall -y torchao`
+after installing the requirements.
 Commit the JSON files in `results/` after each run.
 
 ## Adding your dataset (Emirhan, Emre)
