@@ -1,0 +1,45 @@
+{
+  "member": "furkan",
+  "dataset": "hh_rlhf",
+  "model": "qwen2.5-1.5b",
+  "test": {
+    "accuracy": 0.6085,
+    "macro_f1": 0.6072903561194369,
+    "mean_margin": 0.21534231305122375,
+    "loss": 0.6738510022163391
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.7180730152611781,
+      "minutes": 20.28165964682897,
+      "val_accuracy": 0.664,
+      "val_macro_f1": 0.663655583317317,
+      "val_mean_margin": 0.3143315315246582,
+      "val_loss": 0.6145241558551788
+    }
+  ],
+  "minutes": 22.939581445852916,
+  "n_train": 4750,
+  "n_test": 2000,
+  "config": {
+    "member": "furkan",
+    "dataset": "hh_rlhf",
+    "model": "qwen2.5-1.5b",
+    "train_samples": 5000,
+    "test_samples": 2000,
+    "val_fraction": 0.05,
+    "max_length": 384,
+    "max_prompt_tokens": 160,
+    "epochs": 1,
+    "batch_size": 8,
+    "grad_accum": 2,
+    "lr": 0.0001,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "no_grad_ckpt": false,
+    "seed": 0,
+    "wandb": false,
+    "smoke": false
+  }
+}
