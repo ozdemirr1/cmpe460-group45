@@ -17,7 +17,7 @@ Evaluation: each test pair is shown in a random order (A, B); the model predicts
 | Member | Datasets | Models |
 |---|---|---|
 | Emirhan | `ultrafeedback`, `helpsteer2` | `tinyllama-1.1b` (TinyLlama-1.1B-Chat), `pythia-410m` (Pythia-410M) |
-| Emre | `pku_saferlhf`, `dataset6` | `qwen2.5-0.5b` (Qwen2.5-0.5B-Instruct), `gpt2-medium` (GPT-2 Medium) |
+| Emre | `pku_saferlhf`, `orca_dpo_pairs` | `qwen2.5-0.5b` (Qwen2.5-0.5B-Instruct), `gpt2-medium` (GPT-2 Medium) |
 | Furkan | `hh_rlhf`, `shp` | `qwen2.5-1.5b` (Qwen2.5-1.5B-Instruct), `smollm2-1.7b` (SmolLM2-1.7B-Instruct) |
 
 Every member trains his 2 models on his 2 datasets (4 runs) and writes his own chapter of the report.
@@ -37,7 +37,7 @@ src/metrics.py         Accuracy / macro-F1 for pairwise preferences
 ```bash
 !git clone <repo-url> && cd <repo-folder>
 !pip -q install -r requirements.txt
-!pip -q uninstall -y torchao        # incompatible with peft on Colab
+!pip -q uninstall -y torchao        # the preinstalled torchao is incompatible with peft
 # 1) quick check (a few minutes)
 !python run_experiment.py --member furkan --dataset hh_rlhf --model qwen2.5-1.5b --smoke
 # 2) real runs (one per dataset x model)
@@ -48,14 +48,28 @@ src/metrics.py         Accuracy / macro-F1 for pairwise preferences
 # 3) group table
 !python collect_results.py
 ```
-Defaults: 5k training pairs, 2k test pairs, 1 epoch, LoRA r=16 / alpha=32 on the attention and feed-forward
-projections, lr 1e-4, batch 4 x 4 accumulation, max length 384 (prompt: last 160 tokens), gradient checkpointing on.
-The frozen LLM weights are loaded in bfloat16 on L4/A100 and in float16 on T4; trainable weights stay in float32.
-If a T4 runs out of memory use `--batch_size 2 --grad_accum 8`. Add `--wandb` to log to W&B.
+Commit the JSON file in `results/<member>/` after each run.
 
-**Colab note:** the preinstalled `torchao` package is incompatible with `peft`; run `!pip -q uninstall -y torchao`
-after installing the requirements.
-Commit the JSON files in `results/` after each run.
+### Default setup (identical for every run, so the group table is comparable)
+| Setting | Value |
+|---|---|
+| Data | 5,000 training pairs (4,750 train + 250 validation), 2,000 test pairs, `--seed 0` |
+| Input | `### Prompt:` + last 160 prompt tokens + `### Response:` + response, max length 384 tokens |
+| Model | decoder-only LLM, LoRA r=16 / alpha=32 / dropout 0.05 on attention + feed-forward projections, trainable score head |
+| Training | 1 epoch, AdamW lr 1e-4, cosine schedule with warmup, batch 8 x 2 accumulation (effective 16), gradient checkpointing |
+| Precision | frozen weights in bfloat16 (L4/A100) or float16 (T4); trainable weights in float32 |
+
+Orca DPO pairs has no official test split: 10% of it is held out with a fixed seed (42), which gives 1,286 test pairs.
+
+### Runtime
+| GPU | Speed (1.5B model) | One run |
+|---|---|---|
+| L4 | about 2.0-2.4 s per step | about 20-25 min |
+| T4 | several times slower | about 1 hour or more |
+
+On a T4, smaller models (`qwen2.5-0.5b`, `gpt2-medium`, `pythia-410m`) are fine. If a GPU runs out of memory use
+`--batch_size 4 --grad_accum 4` (same effective batch). Add `--wandb` to log to W&B.
+Keep the Colab tab open and do not let the computer sleep during a run.
 
 ## Adding your dataset (Emirhan, Emre)
 Implement `load()` in your file under `src/data/` (see `hh_rlhf.py` and `shp.py`): it must return
