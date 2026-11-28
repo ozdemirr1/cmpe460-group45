@@ -2,10 +2,8 @@ torch
 transformers
 datasets
 scikit-learn
-pandas
 wandb
 sentencepiece
 protobuf
-tabulate
 peft
 accelerate

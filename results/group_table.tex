@@ -1,0 +1,15 @@
+\begin{table}[ht]
+\centering
+\caption{Test results of all reward models (pairwise preference accuracy and macro-F1).}
+\label{tab:group-results}
+\begin{tabular}{lllrcc}
+\toprule
+Member & Dataset & Model & Test pairs & Accuracy & Macro-F1 \\
+\midrule
+Furkan & hh\_rlhf & qwen2.5-1.5b & 2000 & 0.609 & 0.607 \\
+Furkan & hh\_rlhf & smollm2-1.7b & 2000 & 0.560 & 0.560 \\
+Furkan & shp & qwen2.5-1.5b & 2000 & 0.729 & 0.728 \\
+Furkan & shp & smollm2-1.7b & 2000 & 0.704 & 0.703 \\
+\bottomrule
+\end{tabular}
+\end{table}
