@@ -1,0 +1,45 @@
+{
+  "member": "emirhan",
+  "dataset": "ultrafeedback",
+  "model": "pythia-410m",
+  "test": {
+    "accuracy": 0.5430730478589421,
+    "macro_f1": 0.5430266572753866,
+    "mean_margin": 0.0992896556854248,
+    "loss": 0.7648266201019287
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.8359975027114855,
+      "minutes": 7.388376800219218,
+      "val_accuracy": 0.496,
+      "val_macro_f1": 0.4920665634674922,
+      "val_mean_margin": 0.01298986840993166,
+      "val_loss": 0.8113572001457214
+    }
+  ],
+  "minutes": 8.296071449915567,
+  "n_train": 4750,
+  "n_test": 1985,
+  "config": {
+    "member": "emirhan",
+    "dataset": "ultrafeedback",
+    "model": "pythia-410m",
+    "train_samples": 5000,
+    "test_samples": 2000,
+    "val_fraction": 0.05,
+    "max_length": 384,
+    "max_prompt_tokens": 160,
+    "epochs": 1,
+    "batch_size": 8,
+    "grad_accum": 2,
+    "lr": 0.0001,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "no_grad_ckpt": false,
+    "seed": 0,
+    "wandb": false,
+    "smoke": false
+  }
+}
