@@ -1,0 +1,45 @@
+{
+  "member": "emirhan",
+  "dataset": "helpsteer2",
+  "model": "tinyllama-1.1b",
+  "test": {
+    "accuracy": 0.6253369272237197,
+    "macro_f1": 0.623762448473352,
+    "mean_margin": 0.12465792149305344,
+    "loss": 0.6605221281449
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.7698594503330461,
+      "minutes": 19.197967116038004,
+      "val_accuracy": 0.536,
+      "val_macro_f1": 0.5359703020993343,
+      "val_mean_margin": 0.06066146865487099,
+      "val_loss": 0.686431460082531
+    }
+  ],
+  "minutes": 19.655907726287843,
+  "n_train": 4750,
+  "n_test": 371,
+  "config": {
+    "member": "emirhan",
+    "dataset": "helpsteer2",
+    "model": "tinyllama-1.1b",
+    "train_samples": 5000,
+    "test_samples": 2000,
+    "val_fraction": 0.05,
+    "max_length": 384,
+    "max_prompt_tokens": 160,
+    "epochs": 1,
+    "batch_size": 8,
+    "grad_accum": 2,
+    "lr": 0.0001,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "no_grad_ckpt": false,
+    "seed": 0,
+    "wandb": false,
+    "smoke": false
+  }
+}
