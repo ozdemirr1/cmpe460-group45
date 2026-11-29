@@ -1,0 +1,45 @@
+{
+  "member": "emirhan",
+  "dataset": "ultrafeedback",
+  "model": "tinyllama-1.1b",
+  "test": {
+    "accuracy": 0.6035264483627204,
+    "macro_f1": 0.6034938441346622,
+    "mean_margin": 0.1769692450761795,
+    "loss": 0.6667506687641144
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.7721279108965838,
+      "minutes": 19.10933411916097,
+      "val_accuracy": 0.56,
+      "val_macro_f1": 0.5589838989030727,
+      "val_mean_margin": 0.11419069021940231,
+      "val_loss": 0.6943759508430958
+    }
+  ],
+  "minutes": 21.55410583813985,
+  "n_train": 4750,
+  "n_test": 1985,
+  "config": {
+    "member": "emirhan",
+    "dataset": "ultrafeedback",
+    "model": "tinyllama-1.1b",
+    "train_samples": 5000,
+    "test_samples": 2000,
+    "val_fraction": 0.05,
+    "max_length": 384,
+    "max_prompt_tokens": 160,
+    "epochs": 1,
+    "batch_size": 8,
+    "grad_accum": 2,
+    "lr": 0.0001,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "no_grad_ckpt": false,
+    "seed": 0,
+    "wandb": false,
+    "smoke": false
+  }
+}
