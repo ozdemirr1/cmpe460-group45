@@ -1,0 +1,45 @@
+{
+  "member": "emre",
+  "dataset": "pku_saferlhf",
+  "model": "gpt2-medium",
+  "test": {
+    "accuracy": 0.5855,
+    "macro_f1": 0.5853871216438675,
+    "mean_margin": 0.11784040927886963,
+    "loss": 0.6653435950279236
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.7593517994840538,
+      "minutes": 4.291933238506317,
+      "val_accuracy": 0.616,
+      "val_macro_f1": 0.6156063809340765,
+      "val_mean_margin": 0.12050781399011612,
+      "val_loss": 0.660862673074007
+    }
+  ],
+  "minutes": 4.78866757551829,
+  "n_train": 4750,
+  "n_test": 2000,
+  "config": {
+    "member": "emre",
+    "dataset": "pku_saferlhf",
+    "model": "gpt2-medium",
+    "train_samples": 5000,
+    "test_samples": 2000,
+    "val_fraction": 0.05,
+    "max_length": 384,
+    "max_prompt_tokens": 160,
+    "epochs": 1,
+    "batch_size": 8,
+    "grad_accum": 2,
+    "lr": 0.0001,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "no_grad_ckpt": false,
+    "seed": 0,
+    "wandb": false,
+    "smoke": false
+  }
+}
