@@ -25,9 +25,10 @@ Every member trains his 2 models on his 2 datasets (4 runs) and writes his own c
 ## Code structure
 ```
 run_experiment.py      train + evaluate one (dataset, model) pair -> results/<member>/<dataset>__<model>.json
-collect_results.py     group table (models x datasets) -> results/group_table.tex
+collect_results.py     group table (one row per run) -> results/group_table.tex
 src/data/base.py       PreferencePair, tokenization of (prompt, response), padding
-src/data/<dataset>.py  one loader per dataset (registered in src/data/__init__.py)
+src/data/<dataset>.py  one loader per dataset (registered in src/data/__init__.py):
+                       hh_rlhf, shp, ultrafeedback, helpsteer2, pku_saferlhf, orca_dpo_pairs
 src/models.py          model registry + RewardModel (decoder-only LLM + LoRA + score head)
 src/trainer.py         Bradley–Terry training loop (LoRA), best-epoch selection, evaluation
 src/metrics.py         Accuracy / macro-F1 for pairwise preferences
@@ -59,7 +60,12 @@ Commit the JSON file in `results/<member>/` after each run.
 | Training | 1 epoch, AdamW lr 1e-4, cosine schedule with warmup, batch 8 x 2 accumulation (effective 16), gradient checkpointing |
 | Precision | frozen weights in bfloat16 (L4/A100) or float16 (T4); trainable weights in float32 |
 
-Orca DPO pairs has no official test split: 10% of it is held out with a fixed seed (42), which gives 1,286 test pairs.
+Test sets: the official test split of each dataset, except
+- Orca DPO pairs has no official test split: 10% of it is held out with a fixed seed (42), which gives 1,286 test pairs
+  (training questions that also appear in the test part are removed);
+- HelpSteer2 uses its validation split as test data; after pairing the two responses of each prompt and removing ties
+  it gives 371 test pairs;
+- UltraFeedback (`test_prefs`) gives 1,985 test pairs after removing empty or identical responses.
 
 ### Runtime
 | GPU | Speed (1.5B model) | One run |
@@ -71,9 +77,51 @@ On a T4, smaller models (`qwen2.5-0.5b`, `gpt2-medium`, `pythia-410m`) are fine.
 `--batch_size 4 --grad_accum 4` (same effective batch). Add `--wandb` to log to W&B.
 Keep the Colab tab open and do not let the computer sleep during a run.
 
-## Adding your dataset (Emirhan, Emre)
-Implement `load()` in your file under `src/data/` (see `hh_rlhf.py` and `shp.py`): it must return
-`{"train": [PreferencePair(prompt, chosen, rejected), ...], "test": [...]}`. Test it with `--smoke`.
+## Results (test split, one run per pair, seed 0)
+| Member | Dataset | Model | Test pairs | Accuracy | Macro-F1 |
+|---|---|---|---|---|---|
+| Emirhan | UltraFeedback | Pythia-410M | 1,985 | 0.543 | 0.543 |
+| Emirhan | UltraFeedback | TinyLlama-1.1B | 1,985 | 0.604 | 0.603 |
+| Emirhan | HelpSteer2 | Pythia-410M | 371 | 0.569 | 0.568 |
+| Emirhan | HelpSteer2 | TinyLlama-1.1B | 371 | 0.625 | 0.624 |
+| Emre | PKU-SafeRLHF | GPT-2 Medium | 2,000 | 0.586 | 0.585 |
+| Emre | PKU-SafeRLHF | Qwen2.5-0.5B | 2,000 | 0.662 | 0.661 |
+| Emre | Orca DPO pairs | GPT-2 Medium | 1,286 | 0.978 | 0.978 |
+| Emre | Orca DPO pairs | Qwen2.5-0.5B | 1,286 | 0.993 | 0.993 |
+| Furkan | HH-RLHF | Qwen2.5-1.5B | 2,000 | 0.609 | 0.607 |
+| Furkan | HH-RLHF | SmolLM2-1.7B | 2,000 | 0.560 | 0.560 |
+| Furkan | SHP | Qwen2.5-1.5B | 2,000 | 0.729 | 0.728 |
+| Furkan | SHP | SmolLM2-1.7B | 2,000 | 0.704 | 0.703 |
+
+The full result of every run (test metrics, validation metrics, training loss, run time and the exact configuration)
+is in `results/<member>/<dataset>__<model>.json`; `python collect_results.py` rebuilds this table and
+`results/group_table.tex`. Model weights are not saved.
+
+### Reproducing all twelve runs
+```bash
+# Emirhan
+python run_experiment.py --member emirhan --dataset ultrafeedback --model pythia-410m
+python run_experiment.py --member emirhan --dataset ultrafeedback --model tinyllama-1.1b
+python run_experiment.py --member emirhan --dataset helpsteer2    --model pythia-410m
+python run_experiment.py --member emirhan --dataset helpsteer2    --model tinyllama-1.1b
+# Emre
+python run_experiment.py --member emre --dataset pku_saferlhf   --model gpt2-medium
+python run_experiment.py --member emre --dataset pku_saferlhf   --model qwen2.5-0.5b
+python run_experiment.py --member emre --dataset orca_dpo_pairs --model gpt2-medium
+python run_experiment.py --member emre --dataset orca_dpo_pairs --model qwen2.5-0.5b
+# Furkan
+python run_experiment.py --member furkan --dataset hh_rlhf --model qwen2.5-1.5b
+python run_experiment.py --member furkan --dataset hh_rlhf --model smollm2-1.7b
+python run_experiment.py --member furkan --dataset shp     --model qwen2.5-1.5b
+python run_experiment.py --member furkan --dataset shp     --model smollm2-1.7b
+```
+Datasets and pretrained models are downloaded from the Hugging Face Hub at run time.
+
+## Environment
+Experiments were run on Google Colab (December 2026) with NVIDIA L4 (Furkan, Emirhan) and T4 (Emre) GPUs.
+Tested package versions: `torch 2.14.1+cu130`, `transformers 5.24.0`, `peft 0.22.0`, `datasets 4.8.5`,
+`accelerate 1.16.0`, `scikit-learn 1.6.1`. After `pip install -r requirements.txt`, run
+`pip uninstall -y torchao` on Colab (the preinstalled torchao is incompatible with peft).
 
 ## Project rules we follow
 - No model weights, checkpoints or datasets in the repository / submission zip (see `.gitignore`).
